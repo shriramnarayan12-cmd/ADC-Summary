@@ -855,7 +855,7 @@
       const u = usernameInput.value.trim();
       const p = passwordInput.value.trim();
 
-      if (u !== "admin" || p !== "adc_admin_123") {
+      if (u !== "admin" || p !== "adc_admin_12345") {
         showError(loginError, "Invalid Admin credentials.");
         return;
       }
@@ -864,13 +864,17 @@
       loginBtn.textContent = "Authorizing...";
       try {
         sessionStorage.setItem(SESSION_KEY, "1");
-        await signInAnonymously(auth);
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
         usernameInput.value = "";
         passwordInput.value = "";
+        loginScreen.style.display = "none";
+        appScreen.style.display = "block";
       } catch (err) {
         sessionStorage.removeItem(SESSION_KEY);
         console.error("Auth error:", err);
-        showError(loginError, "Authentication failed. Please check your connection or Firebase App Check setup.");
+        showError(loginError, "Authentication failed: " + (err?.code || err?.message || "Unknown error"));
       } finally {
         loginBtn.disabled = false;
         loginBtn.textContent = "Authorize Entry";
