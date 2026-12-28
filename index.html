@@ -2,8 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ADC Monthly Snapshot | Read-Only Report</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#800000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ADC Summary" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
@@ -472,6 +478,11 @@
       color: var(--muted);
     }
 
+   /* Touch & mobile smoothing */
+    html { -webkit-text-size-adjust: 100%; }
+    button, select, input { -webkit-tap-highlight-color: transparent; }
+    .table-scroll { -webkit-overflow-scrolling: touch; }
+
     @media (max-width: 820px) {
       .summary-grid,
       .two-col {
@@ -479,6 +490,109 @@
       }
       .stat-value {
         font-size: 1.45rem;
+      }
+    }
+
+    @media (max-width: 560px) {
+      body {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+
+      .login-card {
+        padding: 24px 20px;
+      }
+
+      /* 16px prevents automatic browser zoom when tapping inputs on mobile */
+      .field input,
+      .filter-bar select,
+      .filter-bar input {
+        font-size: 16px;
+        min-height: 44px;
+      }
+
+      .btn {
+        min-height: 44px;
+        padding: 10px 14px;
+      }
+
+      .app-wrap {
+        padding: 12px 12px calc(40px + env(safe-area-inset-bottom));
+      }
+
+      .topbar {
+        padding: 14px 16px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+      }
+
+      .topbar-title h1 {
+        font-size: 1.15rem;
+      }
+
+      .period-pill {
+        font-size: 0.74rem;
+        line-height: 1.4;
+      }
+
+      .topbar-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .topbar-actions .meta-time {
+        grid-column: 1 / -1;
+        text-align: left;
+      }
+
+      .branch-card {
+        padding: 16px 14px;
+      }
+
+      .stat-row {
+        gap: 8px;
+      }
+
+      .stat-box {
+        padding: 10px 6px;
+      }
+
+      .stat-label {
+        font-size: 0.68rem;
+      }
+
+      .stat-value {
+        font-size: 1.35rem;
+      }
+
+      .filter-bar {
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .filter-bar select,
+      .filter-bar input {
+        width: 100%;
+      }
+
+      table {
+        font-size: 0.82rem;
+      }
+
+      thead th,
+      tbody td,
+      tfoot td {
+        padding: 9px 8px;
+      }
+
+      .num {
+        white-space: nowrap;
+      }
+
+      .table-scroll {
+        max-height: 60vh;
       }
     }
   </style>
@@ -1121,6 +1235,15 @@
     bvgPendingSearch.addEventListener("input", () => renderPendingTable("basavanagudi"));
     rajaPendingBatchFilter.addEventListener("change", () => renderPendingTable("rajajinagar"));
     rajaPendingSearch.addEventListener("input", () => renderPendingTable("rajajinagar"));
+  </script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js")
+          .then(() => console.log("ADC Summary PWA Ready"))
+          .catch((err) => console.error("SW registration failed:", err));
+      });
+    }
   </script>
 </body>
 </html>
