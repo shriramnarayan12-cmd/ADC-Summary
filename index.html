@@ -478,6 +478,63 @@
       color: var(--muted);
     }
 
+   /* --- FREQUENCY FILTER TOGGLE & PLAN TAG --- */
+    .freq-toggle-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .freq-btn {
+      flex: 1 1 auto;
+      min-height: 42px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .freq-btn:hover {
+      border-color: var(--maroon);
+      color: var(--maroon);
+    }
+
+    .freq-btn.active {
+      background: var(--maroon);
+      border-color: var(--maroon);
+      color: #fff;
+    }
+
+    .plan-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .plan-tag.quarterly {
+      background: #fdf6e9;
+      color: #8a611c;
+      border: 1px solid #edd9b1;
+    }
+
+    .plan-tag.monthly {
+      background: var(--blue-bg);
+      color: var(--blue-text);
+      border: 1px solid #bfdbfe;
+    }
+
    /* Touch & mobile smoothing */
     html { -webkit-text-size-adjust: 100%; }
     button, select, input { -webkit-tap-highlight-color: transparent; }
@@ -650,6 +707,13 @@
 
     <!-- REPORT CONTENT -->
     <div id="reportContent" style="display:none;">
+      <!-- FREQUENCY FILTER (0 EXTRA FIREBASE READS) -->
+      <div class="freq-toggle-bar" id="freqToggleBar">
+        <button type="button" class="freq-btn active" data-freq="all" id="freqBtnAll">All Pending</button>
+        <button type="button" class="freq-btn" data-freq="quarterly" id="freqBtnQuarterly">Quarterly Only</button>
+        <button type="button" class="freq-btn" data-freq="monthly" id="freqBtnMonthly">Monthly Only</button>
+      </div>
+
       <!-- 1. BRANCH SUMMARY CARDS -->
       <div class="summary-grid">
         <div class="branch-card">
@@ -931,7 +995,14 @@
 
     // Cached in-memory report so filtering uses 0 Firebase reads
     let cachedReport = null;
+    let loadedPeriodInfo = null;
+    let activeFreqFilter = "all"; // "all" | "quarterly" | "monthly"
 
+    function getPendingKey() {
+      if (activeFreqFilter === "quarterly") return "pendingQ";
+      if (activeFreqFilter === "monthly") return "pendingM";
+      return "pendingAll";
+    }
     const currentPeriod = getCurrentPeriodInfo();
     periodBadge.textContent = currentPeriod.badgeText;
 
@@ -1045,8 +1116,8 @@
         });
 
         const report = {
-          basavanagudi: { active: 0, archived: 0, pending: 0, batches: {}, pendingList: [] },
-          rajajinagar: { active: 0, archived: 0, pending: 0, batches: {}, pendingList: [] }
+          basavanagudi: { active: 0, archived: 0, pendingAll: 0, pendingQ: 0, pendingM: 0, batches: {}, pendingList: [] },
+          rajajinagar: { active: 0, archived: 0, pendingAll: 0, pendingQ: 0, pendingM: 0, batches: {}, pendingList: [] }
         };
 
         studentsSnap.forEach((docSnap) => {
@@ -1057,7 +1128,7 @@
 
           const bucket = report[branch];
           if (!bucket.batches[batchName]) {
-            bucket.batches[batchName] = { active: 0, archived: 0, pending: 0 };
+            bucket.batches[batchName] = { active: 0, archived: 0, pendingAll: 0, pendingQ: 0, pendingM: 0 };
           }
 
           if (s.isArchived === true) {
@@ -1079,11 +1150,20 @@
             const isPaid = paidPeriods ? paidPeriods.has(targetPeriod) : false;
 
             if (!isPaid) {
-              bucket.pending += 1;
-              bucket.batches[batchName].pending += 1;
+              bucket.pendingAll += 1;
+              bucket.batches[batchName].pendingAll += 1;
+              if (isMonthly) {
+                bucket.pendingM += 1;
+                bucket.batches[batchName].pendingM += 1;
+              } else {
+                bucket.pendingQ += 1;
+                bucket.batches[batchName].pendingQ += 1;
+              }
               bucket.pendingList.push({
                 name: String(s.name || "Unnamed Student").trim(),
-                batch: batchName
+                batch: batchName,
+                frequency: isMonthly ? "monthly" : "quarterly",
+                period: isMonthly ? periodInfo.monthLabel : periodInfo.quarterLabel
               });
             }
           }
@@ -1097,8 +1177,9 @@
         report.basavanagudi.pendingList.sort(sortPending);
         report.rajajinagar.pendingList.sort(sortPending);
 
+        loadedPeriodInfo = periodInfo;
         cachedReport = report;
-        renderReport(report);
+        renderReport(report, true);
 
         preLoadState.style.display = "none";
         reportContent.style.display = "block";
@@ -1133,15 +1214,19 @@
         return;
       }
 
+      const pendingKey = getPendingKey();
+      const totalPending = branchData[pendingKey];
+
       body.innerHTML = batchNames.map((bName) => {
         const stats = branchData.batches[bName];
-        const pendingClass = stats.pending > 0 ? "pending-num" : "zero-num";
+        const pendingVal = stats[pendingKey];
+        const pendingClass = pendingVal > 0 ? "pending-num" : "zero-num";
         return `
           <tr>
             <td>${escapeHTML(bName)}</td>
             <td class="num">${stats.active}</td>
             <td class="num">${stats.archived}</td>
-            <td class="num ${pendingClass}">${stats.pending}</td>
+            <td class="num ${pendingClass}">${pendingVal}</td>
           </tr>
         `;
       }).join("");
@@ -1151,11 +1236,10 @@
           <td>Total</td>
           <td class="num">${branchData.active}</td>
           <td class="num">${branchData.archived}</td>
-          <td class="num ${branchData.pending > 0 ? "pending-num" : "zero-num"}">${branchData.pending}</td>
+          <td class="num ${totalPending > 0 ? "pending-num" : "zero-num"}">${totalPending}</td>
         </tr>
       `;
     }
-
     function populateBatchFilter(selectEl, pendingList, defaultLabel) {
       const uniqueBatches = [...new Set(pendingList.map((p) => p.batch))].sort((a, b) =>
         a.localeCompare(b, undefined, { sensitivity: "base" })
@@ -1170,11 +1254,14 @@
 
       const isBvg = branchKey === "basavanagudi";
       const list = cachedReport[branchKey].pendingList;
+      const freqList = activeFreqFilter === "all"
+        ? list
+        : list.filter((item) => item.frequency === activeFreqFilter);
       const batchFilterVal = (isBvg ? bvgPendingBatchFilter : rajaPendingBatchFilter).value;
       const searchVal = (isBvg ? bvgPendingSearch : rajaPendingSearch).value.trim().toLowerCase();
       const tbody = document.getElementById(isBvg ? "bvgPendingBody" : "rajaPendingBody");
 
-      const filtered = list.filter((item) => {
+      const filtered = freqList.filter((item) => {
         if (batchFilterVal && item.batch !== batchFilterVal) return false;
         if (searchVal && !item.name.toLowerCase().includes(searchVal) && !item.batch.toLowerCase().includes(searchVal)) {
           return false;
@@ -1183,50 +1270,109 @@
       });
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="2" class="no-rows">${list.length === 0 ? "No pending students for this period." : "No matching students."}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="2" class="no-rows">${freqList.length === 0 ? "No pending students for this selection." : "No matching students."}</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map((item) => `
         <tr>
-          <td>${escapeHTML(item.name)}</td>
+          <td>
+            ${escapeHTML(item.name)}
+            <span class="plan-tag ${item.frequency}">${item.frequency === "monthly" ? "M" : "Q"} • ${escapeHTML(item.period)}</span>
+          </td>
           <td>${escapeHTML(item.batch)}</td>
         </tr>
       `).join("");
     }
 
-    function renderReport(report) {
+    function renderReport(report, resetFilters = false) {
+      const pendingKey = getPendingKey();
+      const bvgPending = report.basavanagudi[pendingKey];
+      const rajaPending = report.rajajinagar[pendingKey];
+
+      const totalAll = report.basavanagudi.pendingAll + report.rajajinagar.pendingAll;
+      const totalQ = report.basavanagudi.pendingQ + report.rajajinagar.pendingQ;
+      const totalM = report.basavanagudi.pendingM + report.rajajinagar.pendingM;
+      const qLabel = loadedPeriodInfo?.quarterLabel || "Quarter";
+      const mLabel = loadedPeriodInfo?.monthLabel || "Month";
+
+      document.getElementById("freqBtnAll").textContent = `All Pending (${totalAll})`;
+      document.getElementById("freqBtnQuarterly").textContent = `Quarterly · ${qLabel} (${totalQ})`;
+      document.getElementById("freqBtnMonthly").textContent = `Monthly · ${mLabel} (${totalM})`;
+      document.querySelectorAll(".freq-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.freq === activeFreqFilter);
+      });
+
+      const pendingCardLabel = activeFreqFilter === "quarterly"
+        ? "Pending (Q)"
+        : activeFreqFilter === "monthly"
+          ? "Pending (M)"
+          : "Pending";
+      document.querySelectorAll(".pending-box .stat-label").forEach((el) => {
+        el.textContent = pendingCardLabel;
+      });
+
+      const badgeSuffix = activeFreqFilter === "quarterly"
+        ? " Quarterly Pending"
+        : activeFreqFilter === "monthly"
+          ? " Monthly Pending"
+          : " Pending";
+
       // Summary cards
       document.getElementById("bvgActive").textContent = report.basavanagudi.active;
       document.getElementById("bvgArchived").textContent = report.basavanagudi.archived;
-      document.getElementById("bvgPending").textContent = report.basavanagudi.pending;
+      document.getElementById("bvgPending").textContent = bvgPending;
 
       document.getElementById("rajaActive").textContent = report.rajajinagar.active;
       document.getElementById("rajaArchived").textContent = report.rajajinagar.archived;
-      document.getElementById("rajaPending").textContent = report.rajajinagar.pending;
+      document.getElementById("rajaPending").textContent = rajaPending;
 
       // Pending badges
       const bvgBadge = document.getElementById("bvgPendingBadge");
-      bvgBadge.textContent = `${report.basavanagudi.pending} Pending`;
-      bvgBadge.className = "count-badge" + (report.basavanagudi.pending === 0 ? " zero" : "");
+      bvgBadge.textContent = `${bvgPending}${badgeSuffix}`;
+      bvgBadge.className = "count-badge" + (bvgPending === 0 ? " zero" : "");
 
       const rajaBadge = document.getElementById("rajaPendingBadge");
-      rajaBadge.textContent = `${report.rajajinagar.pending} Pending`;
-      rajaBadge.className = "count-badge" + (report.rajajinagar.pending === 0 ? " zero" : "");
+      rajaBadge.textContent = `${rajaPending}${badgeSuffix}`;
+      rajaBadge.className = "count-badge" + (rajaPending === 0 ? " zero" : "");
 
       // Batch breakdown tables
       renderBatchTable(report.basavanagudi, "bvgBatchBody", "bvgBatchFoot", "bvgBatchCount");
       renderBatchTable(report.rajajinagar, "rajaBatchBody", "rajaBatchFoot", "rajaBatchCount");
 
       // Pending filters & tables
-      populateBatchFilter(bvgPendingBatchFilter, report.basavanagudi.pendingList, "All Basavanagudi Batches");
-      populateBatchFilter(rajaPendingBatchFilter, report.rajajinagar.pendingList, "All Rajajinagar Batches");
-      bvgPendingSearch.value = "";
-      rajaPendingSearch.value = "";
+      const bvgFreqList = activeFreqFilter === "all"
+        ? report.basavanagudi.pendingList
+        : report.basavanagudi.pendingList.filter((item) => item.frequency === activeFreqFilter);
+      const rajaFreqList = activeFreqFilter === "all"
+        ? report.rajajinagar.pendingList
+        : report.rajajinagar.pendingList.filter((item) => item.frequency === activeFreqFilter);
+
+      const prevBvgBatch = resetFilters ? "" : bvgPendingBatchFilter.value;
+      const prevRajaBatch = resetFilters ? "" : rajaPendingBatchFilter.value;
+      populateBatchFilter(bvgPendingBatchFilter, bvgFreqList, "All Basavanagudi Batches");
+      populateBatchFilter(rajaPendingBatchFilter, rajaFreqList, "All Rajajinagar Batches");
+      if ([...bvgPendingBatchFilter.options].some((o) => o.value === prevBvgBatch)) {
+        bvgPendingBatchFilter.value = prevBvgBatch;
+      }
+      if ([...rajaPendingBatchFilter.options].some((o) => o.value === prevRajaBatch)) {
+        rajaPendingBatchFilter.value = prevRajaBatch;
+      }
+      if (resetFilters) {
+        bvgPendingSearch.value = "";
+        rajaPendingSearch.value = "";
+      }
 
       renderPendingTable("basavanagudi");
       renderPendingTable("rajajinagar");
     }
+
+    document.querySelectorAll(".freq-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFreqFilter = btn.dataset.freq;
+        if (cachedReport) renderReport(cachedReport, false);
+      });
+    });
 
     loadReportBtn.addEventListener("click", loadReport);
     loadReportHeroBtn.addEventListener("click", loadReport);
